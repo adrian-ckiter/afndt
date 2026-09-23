@@ -33,3 +33,10 @@ export class ContentError extends Error {
     }
   }
 }
+
+/**
+ * Wrap an unexpected filesystem/JSON failure with a stable error code.
+ * @param {string} code
+ * @param {string} message
+ * @param {unknown} cause
+ */
