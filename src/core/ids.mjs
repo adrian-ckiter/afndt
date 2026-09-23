@@ -51,3 +51,12 @@ export function baseIdFromName(name) {
   const truncated = codePoints.slice(0, ID_MAX_LENGTH).join('').replace(/-+$/g, '');
   return truncated || 'article';
 }
+
+/**
+ * Allocate a unique ID for `name`, appending `-2`, `-3`, ... on collision.
+ * Mutates `usedIds` so callers can allocate a whole manifest in one pass.
+ *
+ * @param {string} name Article filename ending in `.md`.
+ * @param {Set<string>} [usedIds]
+ * @returns {string}
+ */
