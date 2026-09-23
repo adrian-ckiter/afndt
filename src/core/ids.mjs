@@ -31,3 +31,23 @@ export function isValidId(id) {
  * @param {string} name Article filename ending in `.md`.
  * @returns {string}
  */
+export function baseIdFromName(name) {
+  if (!isArticleFileName(name)) {
+    throw new ContentError(ERROR_CODES.INVALID_NAME, `Cannot derive ID from invalid filename: ${String(name)}`);
+  }
+  const stem = name.slice(0, -3);
+  const slug = stem
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!slug) {
+    throw new ContentError(ERROR_CODES.INVALID_NAME, `Filename produces an empty ID: ${name}`);
+  }
+  const codePoints = Array.from(slug);
+  if (codePoints.length <= ID_MAX_LENGTH) {
+    return slug;
+  }
+  const truncated = codePoints.slice(0, ID_MAX_LENGTH).join('').replace(/-+$/g, '');
+  return truncated || 'article';
+}
