@@ -1,0 +1,23 @@
+{
+  "name": "afndt-content-registry",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic layout migration, manifest generation and validation for the Markdown article corpus.",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "inventory": "node src/cli.mjs inventory",
+    "migrate": "node src/cli.mjs migrate",
+    "validate": "node src/cli.mjs validate",
+    "rollback": "node src/cli.mjs rollback",
+    "test": "node --test"
+  },
+  "files": [
+    "src",
+    "content/manifest.json",
+    "README.md",
+    "CHANGELOG.md"
+  ]
+}
