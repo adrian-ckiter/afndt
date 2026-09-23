@@ -60,3 +60,18 @@ export function baseIdFromName(name) {
  * @param {Set<string>} [usedIds]
  * @returns {string}
  */
+export function allocateId(name, usedIds = new Set()) {
+  const base = baseIdFromName(name);
+  if (!usedIds.has(base)) {
+    usedIds.add(base);
+    return base;
+  }
+  for (let suffix = 2; suffix <= MAX_ID_SUFFIX; suffix += 1) {
+    const candidate = `${base}-${suffix}`;
+    if (!usedIds.has(candidate)) {
+      usedIds.add(candidate);
+      return candidate;
+    }
+  }
+  throw new ContentError(ERROR_CODES.DUPLICATE_ID, `Unable to allocate a unique ID for ${name}`);
+}
