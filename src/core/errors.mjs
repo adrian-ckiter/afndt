@@ -17,3 +17,19 @@ export const ERROR_CODES = Object.freeze({
   IO_ERROR: 'IO_ERROR',
   USAGE: 'USAGE',
 });
+
+export class ContentError extends Error {
+  /**
+   * @param {string} code One of ERROR_CODES.
+   * @param {string} message Human-readable explanation.
+   * @param {{ cause?: unknown, details?: unknown }} [options]
+   */
+  constructor(code, message, options = {}) {
+    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    this.name = 'ContentError';
+    this.code = code;
+    if (options.details !== undefined) {
+      this.details = options.details;
+    }
+  }
+}
