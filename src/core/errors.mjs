@@ -40,3 +40,9 @@ export class ContentError extends Error {
  * @param {string} message
  * @param {unknown} cause
  */
+export function toContentError(code, message, cause) {
+  if (cause instanceof ContentError) {
+    return cause;
+  }
+  return new ContentError(code, message, { cause });
+}
