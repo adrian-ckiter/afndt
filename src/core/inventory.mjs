@@ -107,3 +107,33 @@ export async function scanRootArticles(rootDir) {
  * @param {string} rootDir
  * @returns {Promise<string[]>}
  */
+export async function findUnsafeRootMarkdown(rootDir) {
+  let entries;
+  try {
+    entries = await fs.readdir(rootDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const suspicious = [];
+  for (const entry of entries) {
+    if (!entry.name.endsWith('.md') || ROOT_DOC_FILES.has(entry.name)) {
+      continue;
+    }
+    if (!entry.isFile() || !isArticleFileName(entry.name)) {
+      suspicious.push(entry.name);
+      continue;
+    }
+    const absolute = resolveWithin(rootDir, entry.name, 'sourcePath');
+    try {
+      const stat = await fs.lstat(absolute);
+      if (stat.size === 0 || stat.size > MAX_FILE_BYTES) {
+        suspicious.push(entry.name);
+      }
+    } catch {
+      suspicious.push(entry.name);
+    }
+  }
+  return suspicious.sort();
+}
+
+export { path };
