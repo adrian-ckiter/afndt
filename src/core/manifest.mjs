@@ -180,3 +180,95 @@ export function assertManifestShape(value) {
     }
   }
 }
+
+/**
+ * Validate the manifest against the actual filesystem.
+ *
+ * @param {string} rootDir
+ * @returns {Promise<{ ok: true, manifest: ReturnType<typeof createManifest>, migrated: number, pending: number }>}
+ */
+export async function validateCorpus(rootDir) {
+  const manifest = await readManifest(rootDir);
+  let migrated = 0;
+  let pending = 0;
+  for (const entry of manifest.articles) {
+    const sourceAbsolute = resolveWithin(rootDir, entry.sourcePath, 'sourcePath');
+    const targetAbsolute = resolveWithin(rootDir, entry.targetPath, 'targetPath');
+    let sourceExists = false;
+    let targetExists = false;
+    try {
+      await fs.lstat(sourceAbsolute);
+      sourceExists = true;
+    } catch {
+      sourceExists = false;
+    }
+    try {
+      await fs.lstat(targetAbsolute);
+      targetExists = true;
+    } catch {
+      targetExists = false;
+    }
+    if (!sourceExists && !targetExists) {
+      throw new ContentError(
+        ERROR_CODES.SOURCE_MISSING,
+        `Article ${entry.id} is absent from both ${entry.sourcePath} and ${entry.targetPath}`
+      );
+    }
+    if (sourceExists && targetExists) {
+      throw new ContentError(
+        ERROR_CODES.TARGET_EXISTS,
+        `Article ${entry.id} exists at both ${entry.sourcePath} and ${entry.targetPath}`
+      );
+    }
+    const actualPath = targetExists ? targetAbsolute : sourceAbsolute;
+    const stat = await fs.lstat(actualPath);
+    if (!stat.isFile() || stat.isSymbolicLink()) {
+      throw new ContentError(ERROR_CODES.UNSAFE_FILE, `Article ${entry.id} is not a regular file`);
+    }
+    if (stat.size !== entry.bytes) {
+      throw new ContentError(
+        ERROR_CODES.MANIFEST_INVALID,
+        `Article ${entry.id} byte size mismatch: expected ${entry.bytes}, got ${stat.size}`
+      );
+    }
+    const digest = await sha256File(actualPath);
+    if (digest !== entry.sha256) {
+      throw new ContentError(ERROR_CODES.MANIFEST_INVALID, `Article ${entry.id} SHA-256 checksum mismatch`);
+    }
+    if (targetExists) {
+      migrated += 1;
+    } else {
+      pending += 1;
+    }
+  }
+
+  const listedTargets = new Set(manifest.articles.map((a) => a.targetPath));
+  let actualArticles = [];
+  try {
+    actualArticles = await fs.readdir(resolveWithin(rootDir, ARTICLES_DIR, 'articlesDir'), { withFileTypes: true });
+  } catch (cause) {
+    if (!pending || manifest.articles.length > 0) {
+      throw toContentError(ERROR_CODES.SOURCE_MISSING, `Articles directory missing: ${ARTICLES_DIR}`, cause);
+    }
+  }
+  const unlisted = actualArticles
+    .filter((entry) => entry.name.endsWith('.md') && !listedTargets.has(`${ARTICLES_DIR}/${entry.name}`))
+    .map((entry) => entry.name)
+    .sort();
+  if (unlisted.length > 0) {
+    throw new ContentError(
+      ERROR_CODES.MANIFEST_INVALID,
+      `Unlisted articles in ${ARTICLES_DIR}: ${unlisted.join(', ')}`,
+      { details: unlisted }
+    );
+  }
+  const unsafeRoot = await findUnsafeRootMarkdown(rootDir);
+  if (unsafeRoot.length > 0) {
+    throw new ContentError(
+      ERROR_CODES.UNSAFE_FILE,
+      `Unsafe or malformed Markdown files at corpus root: ${unsafeRoot.join(', ')}`,
+      { details: unsafeRoot }
+    );
+  }
+  return { ok: true, manifest, migrated, pending };
+}
