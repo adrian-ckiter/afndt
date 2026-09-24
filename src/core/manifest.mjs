@@ -56,3 +56,41 @@ export function createManifest(inventory) {
     articles,
   };
 }
+
+/**
+ * Serialize a manifest with stable key order and trailing newline.
+ * @param {ReturnType<typeof createManifest>} manifest
+ * @returns {string}
+ */
+export function serializeManifest(manifest) {
+  return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+/**
+ * Read and structurally validate the manifest file from disk.
+ * @param {string} rootDir
+ * @returns {Promise<ReturnType<typeof createManifest>>}
+ */
+export async function readManifest(rootDir) {
+  const manifestAbsolute = resolveWithin(rootDir, MANIFEST_PATH, 'manifestPath');
+  let raw;
+  try {
+    raw = await fs.readFile(manifestAbsolute, 'utf8');
+  } catch (cause) {
+    throw toContentError(ERROR_CODES.SOURCE_MISSING, `Manifest not found: ${MANIFEST_PATH}`, cause);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (cause) {
+    throw toContentError(ERROR_CODES.MANIFEST_INVALID, 'Manifest is not valid JSON', cause);
+  }
+  assertManifestShape(parsed);
+  return parsed;
+}
+
+/**
+ * Validate the schema and invariants of a manifest object.
+ * @param {unknown} value
+ * @returns {asserts value is ReturnType<typeof createManifest>}
+ */
