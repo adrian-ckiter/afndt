@@ -78,3 +78,32 @@ export async function inspectArticle(rootDir, name) {
  * @param {string} rootDir
  * @returns {Promise<Array<Awaited<ReturnType<typeof inspectArticle>>>>}
  */
+export async function scanRootArticles(rootDir) {
+  let entries;
+  try {
+    entries = await fs.readdir(rootDir, { withFileTypes: true });
+  } catch (cause) {
+    throw toContentError(ERROR_CODES.IO_ERROR, `Cannot read corpus root: ${rootDir}`, cause);
+  }
+  const names = entries
+    .filter((entry) => entry.isFile() && isRootArticle(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+  if (names.length > MAX_ARTICLES) {
+    throw new ContentError(ERROR_CODES.LIMIT_EXCEEDED, `Article count exceeds ${MAX_ARTICLES}`);
+  }
+  const articles = [];
+  for (const name of names) {
+    articles.push(await inspectArticle(rootDir, name));
+  }
+  return articles;
+}
+
+/**
+ * Find root-level .md files that look like articles but are unsafe/unsupported
+ * (e.g. symlinks, empty files, oversized files). Used by validation to report
+ * leftover anomalies without silently ignoring them.
+ *
+ * @param {string} rootDir
+ * @returns {Promise<string[]>}
+ */
