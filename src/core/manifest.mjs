@@ -272,3 +272,22 @@ export async function validateCorpus(rootDir) {
   }
   return { ok: true, manifest, migrated, pending };
 }
+
+/**
+ * Atomically write the manifest to `content/manifest.json`.
+ * @param {string} rootDir
+ * @param {ReturnType<typeof createManifest>} manifest
+ */
+export async function writeManifest(rootDir, manifest) {
+  assertManifestShape(manifest);
+  const target = resolveWithin(rootDir, MANIFEST_PATH, 'manifestPath');
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  const temp = `${target}.${process.pid}.tmp`;
+  try {
+    await fs.writeFile(temp, serializeManifest(manifest), 'utf8');
+    await fs.rename(temp, target);
+  } catch (cause) {
+    await fs.rm(temp, { force: true }).catch(() => {});
+    throw toContentError(ERROR_CODES.IO_ERROR, `Could not write manifest: ${MANIFEST_PATH}`, cause);
+  }
+}
