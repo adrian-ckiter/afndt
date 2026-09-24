@@ -94,3 +94,89 @@ export async function readManifest(rootDir) {
  * @param {unknown} value
  * @returns {asserts value is ReturnType<typeof createManifest>}
  */
+export function assertManifestShape(value) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new ContentError(ERROR_CODES.MANIFEST_INVALID, 'Manifest root must be an object');
+  }
+  const m = /** @type {Record<string, unknown>} */ (value);
+  if (m.schemaVersion !== MANIFEST_VERSION) {
+    throw new ContentError(
+      ERROR_CODES.MANIFEST_INVALID,
+      `Unsupported manifest schemaVersion: ${String(m.schemaVersion)} (expected ${MANIFEST_VERSION})`
+    );
+  }
+  if (m.articlesDir !== ARTICLES_DIR) {
+    throw new ContentError(ERROR_CODES.MANIFEST_INVALID, `Unexpected articlesDir: ${String(m.articlesDir)}`);
+  }
+  if (!Array.isArray(m.articles)) {
+    throw new ContentError(ERROR_CODES.MANIFEST_INVALID, 'Manifest articles must be an array');
+  }
+  if (m.counts && (typeof m.counts !== 'object' || m.counts === null)) {
+    throw new ContentError(ERROR_CODES.MANIFEST_INVALID, 'Manifest counts must be an object');
+  }
+  const seenIds = new Set();
+  const seenSources = new Set();
+  const seenTargets = new Set();
+  for (let index = 0; index < m.articles.length; index += 1) {
+    const entry = m.articles[index];
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      throw new ContentError(ERROR_CODES.MANIFEST_INVALID, `Article #${index} must be an object`);
+    }
+    const e = /** @type {Record<string, unknown>} */ (entry);
+    if (!isValidId(e.id)) {
+      throw new ContentError(ERROR_CODES.INVALID_ID, `Article #${index} has an invalid id: ${String(e.id)}`);
+    }
+    if (seenIds.has(e.id)) {
+      throw new ContentError(ERROR_CODES.DUPLICATE_ID, `Duplicate manifest id: ${e.id}`);
+    }
+    seenIds.add(e.id);
+    for (const field of ['sourcePath', 'targetPath']) {
+      try {
+        resolveWithin('', String(e[field]), field);
+      } catch (cause) {
+        throw new ContentError(ERROR_CODES.MANIFEST_INVALID, `Article ${e.id} has an invalid ${field}`, {
+          cause,
+        });
+      }
+    }
+    const sourcePath = /** @type {string} */ (e.sourcePath);
+    const targetPath = /** @type {string} */ (e.targetPath);
+    if (seenSources.has(sourcePath)) {
+      throw new ContentError(ERROR_CODES.MANIFEST_INVALID, `Duplicate sourcePath: ${sourcePath}`);
+    }
+    if (seenTargets.has(targetPath)) {
+      throw new ContentError(ERROR_CODES.MANIFEST_INVALID, `Duplicate targetPath: ${targetPath}`);
+    }
+    seenSources.add(sourcePath);
+    seenTargets.add(targetPath);
+    if (!isRootArticle(path.posix.basename(sourcePath)) || sourcePath.includes('/')) {
+      throw new ContentError(ERROR_CODES.MANIFEST_INVALID, `Article ${e.id} has an invalid sourcePath: ${sourcePath}`);
+    }
+    if (targetPath !== `${ARTICLES_DIR}/${e.id}.md`) {
+      throw new ContentError(
+        ERROR_CODES.MANIFEST_INVALID,
+        `Article ${e.id} targetPath must be ${ARTICLES_DIR}/${e.id}.md, got ${targetPath}`
+      );
+    }
+    if (typeof e.title !== 'string' || e.title.length === 0) {
+      throw new ContentError(ERROR_CODES.MANIFEST_INVALID, `Article ${e.id} has no title`);
+    }
+    for (const nullable of ['publisher', 'year', 'section']) {
+      if (e[nullable] !== null && typeof e[nullable] !== 'string') {
+        throw new ContentError(ERROR_CODES.MANIFEST_INVALID, `Article ${e.id} has invalid ${nullable}`);
+      }
+    }
+    if (typeof e.bytes !== 'number' || !Number.isSafeInteger(e.bytes) || e.bytes <= 0) {
+      throw new ContentError(ERROR_CODES.MANIFEST_INVALID, `Article ${e.id} has invalid bytes`);
+    }
+    if (typeof e.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(e.sha256)) {
+      throw new ContentError(ERROR_CODES.MANIFEST_INVALID, `Article ${e.id} has invalid sha256`);
+    }
+  }
+  if (m.counts && typeof m.counts === 'object' && m.counts !== null) {
+    const counts = /** @type {Record<string, unknown>} */ (m.counts);
+    if (counts.articles !== m.articles.length) {
+      throw new ContentError(ERROR_CODES.MANIFEST_INVALID, 'Manifest counts.articles does not match articles.length');
+    }
+  }
+}
