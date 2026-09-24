@@ -28,3 +28,16 @@ export function isRootArticle(name) {
  * @param {string} absolutePath
  * @returns {Promise<string>}
  */
+export async function sha256File(absolutePath) {
+  const { createHash } = await import('node:crypto');
+  const buf = await fs.readFile(absolutePath);
+  return createHash('sha256').update(buf).digest('hex');
+}
+
+/**
+ * Inspect a single article at the corpus root and build its descriptor.
+ *
+ * @param {string} rootDir
+ * @param {string} name Root-level filename (no directories).
+ * @returns {Promise<{ name: string, sourcePath: string, bytes: number, sha256: string, year: string | null, section: string | null, title: string, publisher: string | null }>}
+ */
