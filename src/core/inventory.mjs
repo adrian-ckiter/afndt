@@ -41,3 +41,40 @@ export async function sha256File(absolutePath) {
  * @param {string} name Root-level filename (no directories).
  * @returns {Promise<{ name: string, sourcePath: string, bytes: number, sha256: string, year: string | null, section: string | null, title: string, publisher: string | null }>}
  */
+export async function inspectArticle(rootDir, name) {
+  if (!isRootArticle(name)) {
+    throw new ContentError(ERROR_CODES.UNSAFE_FILE, `Refusing to inspect a non-article file: ${String(name)}`);
+  }
+  const absolute = resolveWithin(rootDir, name, 'sourcePath');
+  let stat;
+  try {
+    stat = await fs.lstat(absolute);
+  } catch (cause) {
+    throw toContentError(ERROR_CODES.SOURCE_MISSING, `Cannot stat article: ${name}`, cause);
+  }
+  if (!stat.isFile() || stat.isSymbolicLink()) {
+    throw new ContentError(ERROR_CODES.UNSAFE_FILE, `Article must be a regular file, not a symlink or directory: ${name}`);
+  }
+  if (stat.size === 0) {
+    throw new ContentError(ERROR_CODES.UNSAFE_FILE, `Article is empty: ${name}`);
+  }
+  if (stat.size > MAX_FILE_BYTES) {
+    throw new ContentError(ERROR_CODES.LIMIT_EXCEEDED, `Article exceeds ${MAX_FILE_BYTES} bytes: ${name}`);
+  }
+  const meta = classifySourceName(name);
+  return {
+    name,
+    sourcePath: name,
+    bytes: stat.size,
+    sha256: await sha256File(absolute),
+    ...meta,
+  };
+}
+
+/**
+ * List all root-level Markdown articles in deterministic code-point order.
+ * Symlinks, directories, hidden files and documentation files are excluded.
+ *
+ * @param {string} rootDir
+ * @returns {Promise<Array<Awaited<ReturnType<typeof inspectArticle>>>>}
+ */
