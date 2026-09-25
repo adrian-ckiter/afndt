@@ -98,3 +98,44 @@ export async function planMigration(rootDir) {
  * @param {{ refreshHeadline?: boolean }} [options]
  * @returns {Promise<{ moved: number, manifest: ReturnType<typeof createManifest>, refreshed: boolean }>}
  */
+export async function migrateCorpus(rootDir, options = {}) {
+  const plan = await planMigration(rootDir);
+  const articlesDir = resolveWithin(rootDir, plan.manifest.articlesDir, 'articlesDir');
+  await fs.mkdir(articlesDir, { recursive: true });
+
+  let moved = 0;
+  for (const op of plan.operations) {
+    const sourceAbsolute = resolveWithin(rootDir, op.sourcePath, 'sourcePath');
+    const targetAbsolute = resolveWithin(rootDir, op.targetPath, 'targetPath');
+    try {
+      await fs.rename(sourceAbsolute, targetAbsolute);
+    } catch (cause) {
+      throw toContentError(ERROR_CODES.IO_ERROR, `Failed to move ${op.sourcePath} -> ${op.targetPath}`, cause);
+    }
+    moved += 1;
+  }
+
+  let manifest = plan.manifest;
+  let refreshed = false;
+  if (options.refreshHeadline) {
+    const inventory = await scanRootArticles(rootDir);
+    const isClean = inventory.length === 0;
+    if (isClean) {
+      manifest = await buildManifestFromMovedArticles(rootDir, manifest);
+      await writeManifest(rootDir, manifest);
+      refreshed = true;
+    }
+  }
+  if (!refreshed) {
+    await writeManifest(rootDir, manifest);
+  }
+  return { moved, manifest, refreshed };
+}
+
+/**
+ * Re-derive IDs and metadata from the files now living under content/articles/,
+ * in stable ID order. Used when normalizing headline encoding variants.
+ *
+ * @param {string} rootDir
+ * @param {ReturnType<typeof createManifest>} previousManifest
+ */
