@@ -139,3 +139,69 @@ export async function migrateCorpus(rootDir, options = {}) {
  * @param {string} rootDir
  * @param {ReturnType<typeof createManifest>} previousManifest
  */
+async function buildManifestFromMovedArticles(rootDir, previousManifest) {
+  const { createHash } = await import('node:crypto');
+  const { inspectArticle } = await import('./inventory.mjs');
+  const { allocateId } = await import('./ids.mjs');
+  const { buildManifestEntries } = await import('./manifest.mjs');
+  const byOldId = new Map(previousManifest.articles.map((entry) => [entry.id, entry]));
+  const orderedOldIds = previousManifest.articles.map((entry) => entry.id).sort();
+  const usedIds = new Set();
+  const inventory = [];
+
+  for (const oldId of orderedOldIds) {
+    const oldEntry = byOldId.get(oldId);
+    const absolute = resolveWithin(rootDir, oldEntry.targetPath, 'targetPath');
+    const buf = await fs.readFile(absolute);
+    const sha256 = createHash('sha256').update(buf).digest('hex');
+    const syntheticName = `${oldEntry.year ?? '2026'}${oldEntry.section ?? '条目'}：${oldEntry.title}-${oldEntry.publisher ?? '未知'}.md`;
+    // Validate the synthetic name but keep the real sourcePath recorded in the manifest.
+    const meta = await inspectSynthetic(rootDir, syntheticName);
+    const newId = allocateId(syntheticName, usedIds);
+    inventory.push({
+      name: `${newId}.md`,
+      sourcePath: oldEntry.sourcePath,
+      bytes: buf.length,
+      sha256,
+      ...meta,
+    });
+  }
+  const entries = buildManifestEntries(inventory);
+  // buildManifestEntries derives IDs from `name`; pin to our allocated IDs and paths.
+  for (let i = 0; i < entries.length; i += 1) {
+    entries[i].id = inventory[i].name.slice(0, -3);
+    entries[i].targetPath = `content/articles/${entries[i].id}.md`;
+    entries[i].sourcePath = inventory[i].sourcePath;
+  }
+  return {
+    schemaVersion: previousManifest.schemaVersion,
+    articlesDir: previousManifest.articlesDir,
+    counts: {
+      articles: entries.length,
+      byYear: entries.reduce((acc, item) => {
+        const key = item.year ?? 'unknown';
+        acc[key] = (acc[key] ?? 0) + 1;
+        return acc;
+      }, {}),
+    },
+    articles: entries,
+  };
+}
+
+async function inspectSynthetic(rootDir, name) {
+  // Reuse the parser without touching the filesystem for the synthetic name.
+  const { classifySourceName, isArticleFileName } = await import('./paths.mjs');
+  if (!isArticleFileName(name)) {
+    throw new ContentError(ERROR_CODES.INVALID_NAME, `Synthetic name invalid: ${name}`);
+  }
+  void rootDir;
+  return classifySourceName(name);
+}
+
+/**
+ * Roll back a completed migration: move content/articles/*.md back to their
+ * original root-level sourcePath and remove the manifest.
+ *
+ * @param {string} rootDir
+ * @returns {Promise<{ restored: number }>}
+ */
