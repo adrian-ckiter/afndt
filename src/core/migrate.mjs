@@ -205,3 +205,63 @@ async function inspectSynthetic(rootDir, name) {
  * @param {string} rootDir
  * @returns {Promise<{ restored: number }>}
  */
+export async function rollbackCorpus(rootDir) {
+  const manifest = await readManifest(rootDir);
+  assertManifestShape(manifest);
+  const articlesDir = resolveWithin(rootDir, manifest.articlesDir, 'articlesDir');
+
+  // Preflight: verify every target exists and no source is occupied.
+  for (const entry of manifest.articles) {
+    const sourceAbsolute = resolveWithin(rootDir, entry.sourcePath, 'sourcePath');
+    const targetAbsolute = resolveWithin(rootDir, entry.targetPath, 'targetPath');
+    try {
+      await fs.lstat(targetAbsolute);
+    } catch (cause) {
+      throw toContentError(
+        ERROR_CODES.ROLLBACK_UNAVAILABLE,
+        `Rollback target missing for ${entry.id}: ${entry.targetPath}`,
+        cause
+      );
+    }
+    try {
+      await fs.lstat(sourceAbsolute);
+      throw new ContentError(
+        ERROR_CODES.TARGET_EXISTS,
+        `Rollback blocked: ${entry.sourcePath} already exists`
+      );
+    } catch (cause) {
+      if (cause instanceof ContentError) {
+        throw cause;
+      }
+    }
+  }
+
+  let restored = 0;
+  for (const entry of manifest.articles) {
+    await fs.rename(
+      resolveWithin(rootDir, entry.targetPath, 'targetPath'),
+      resolveWithin(rootDir, entry.sourcePath, 'sourcePath')
+    );
+    restored += 1;
+  }
+  await fs.rm(resolveWithin(rootDir, MANIFEST_PATH, 'manifestPath'), { force: true });
+  await fs.rmdir(articlesDir).catch(() => {});
+  return { restored };
+}
+
+/**
+ * Verify the manifest is byte-identical to a freshly generated one.
+ * @param {string} rootDir
+ * @returns {Promise<boolean>}
+ */
+export async function isManifestUpToDate(rootDir) {
+  const current = await readManifest(rootDir);
+  const inventory = await scanRootArticles(rootDir);
+  if (inventory.length > 0) {
+    return false;
+  }
+  const regenerated = await buildManifestFromMovedArticles(rootDir, current);
+  return JSON.stringify(regenerated.articles) === JSON.stringify(current.articles);
+}
+
+export { path };
