@@ -15,3 +15,34 @@ const WINDOWS_DRIVE = /^[a-zA-Z]:/;
  * @param {string} [label]
  * @returns {string}
  */
+export function assertRelativePath(value, label = 'path') {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new ContentError(ERROR_CODES.INVALID_PATH, `${label} must be a non-empty string`);
+  }
+  if (value.length > 1024) {
+    throw new ContentError(ERROR_CODES.INVALID_PATH, `${label} exceeds the maximum length`);
+  }
+  if (value.includes('\0') || /[\r\n]/.test(value)) {
+    throw new ContentError(ERROR_CODES.INVALID_PATH, `${label} contains control characters`);
+  }
+  if (value.includes('\\')) {
+    throw new ContentError(ERROR_CODES.INVALID_PATH, `${label} must use POSIX separators, not backslashes`);
+  }
+  if (path.isAbsolute(value) || WINDOWS_DRIVE.test(value) || value.startsWith('//')) {
+    throw new ContentError(ERROR_CODES.INVALID_PATH, `${label} must be relative: ${value}`);
+  }
+  const segments = value.split('/');
+  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    throw new ContentError(ERROR_CODES.INVALID_PATH, `${label} contains an empty or traversal segment: ${value}`);
+  }
+  return value;
+}
+
+/**
+ * Resolve a validated relative path inside `rootDir` and confirm containment.
+ *
+ * @param {string} rootDir
+ * @param {string} relativePath
+ * @param {string} [label]
+ * @returns {string} Absolute path guaranteed to be inside rootDir.
+ */
