@@ -46,3 +46,31 @@ export function assertRelativePath(value, label = 'path') {
  * @param {string} [label]
  * @returns {string} Absolute path guaranteed to be inside rootDir.
  */
+export function resolveWithin(rootDir, relativePath, label = 'path') {
+  assertRelativePath(relativePath, label);
+  const root = path.resolve(rootDir);
+  const resolved = path.resolve(root, relativePath);
+  const rel = path.relative(root, resolved);
+  if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    throw new ContentError(ERROR_CODES.PATH_ESCAPE, `${label} resolves outside the workspace root: ${relativePath}`);
+  }
+  return resolved;
+}
+
+/**
+ * Validate a bare Markdown article filename from the corpus root.
+ * @param {unknown} name
+ * @returns {boolean}
+ */
+export function isArticleFileName(name) {
+  return (
+    typeof name === 'string' &&
+    name.length > 3 &&
+    name.length <= MAX_NAME_LENGTH &&
+    name.endsWith('.md') &&
+    !name.startsWith('.') &&
+    !name.includes('/') &&
+    !name.includes('\\') &&
+    !/[\0\r\n]/.test(name)
+  );
+}
