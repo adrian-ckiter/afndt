@@ -74,3 +74,12 @@ export function isArticleFileName(name) {
     !/[\0\r\n]/.test(name)
   );
 }
+
+/**
+ * Parse the corpus naming convention `YYYY<section>：<title>-<publisher>.md`.
+ * Missing parts fall back to null instead of throwing so that legacy names
+ * can still be inventoried safely.
+ *
+ * @param {string} name
+ * @returns {{ year: string | null, section: string | null, title: string, publisher: string | null }}
+ */
