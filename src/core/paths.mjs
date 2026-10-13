@@ -83,3 +83,36 @@ export function isArticleFileName(name) {
  * @param {string} name
  * @returns {{ year: string | null, section: string | null, title: string, publisher: string | null }}
  */
+export function classifySourceName(name) {
+  if (!isArticleFileName(name)) {
+    throw new ContentError(ERROR_CODES.INVALID_NAME, `Not a valid article filename: ${String(name)}`);
+  }
+  const stem = name.slice(0, -3);
+  const colonIndex = stem.search(/[：:]/u);
+  if (colonIndex === -1) {
+    return { year: null, section: null, title: stem, publisher: null };
+  }
+  const prefix = stem.slice(0, colonIndex);
+  const rest = stem.slice(colonIndex + 1);
+  const yearMatch = /^(\d{4})(.+)$/u.exec(prefix);
+  const year = yearMatch ? yearMatch[1] : null;
+  const section = yearMatch ? yearMatch[2] : prefix;
+  const dashIndex = rest.lastIndexOf('-');
+  const title = dashIndex === -1 ? rest : rest.slice(0, dashIndex);
+  const publisher = dashIndex === -1 ? null : rest.slice(dashIndex + 1);
+  return {
+    year,
+    section: section || null,
+    title: title || stem,
+    publisher: publisher || null,
+  };
+}
+
+/**
+ * Locale-independent deterministic ordering for generated IDs and paths.
+ * @param {string} a
+ * @param {string} b
+ */
+export function compareCodePoints(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
